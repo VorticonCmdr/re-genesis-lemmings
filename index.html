@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101218" />
+    <title>Lemmings · Asset Explorer</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <aside id="sidebar">
+      <button id="brand" aria-label="Lemmings home">
+        <canvas id="logo"></canvas><span>Asset Explorer</span>
+      </button>
+      <nav></nav>
+      <button id="system">
+        <span id="cart"></span><span>Sega Genesis<small>Sunsoft · 1992</small></span>
+      </button>
+    </aside>
+    <div id="shade"></div>
+    <header>
+      <button id="hamburger" aria-label="Show navigation"></button>
+      <label class="search"
+        ><span id="magnify"></span
+        ><input
+          type="search"
+          id="search"
+          aria-label="Search all assets"
+          placeholder="Search all assets…"
+          autocomplete="off"
+        /><kbd>⌘ K</kbd></label
+      >
+      <button id="romInfo"></button>
+      <button id="open" class="button"></button
+      ><input id="file" type="file" accept=".md,.bin,.smd,.smc,.gen,.rom" hidden />
+    </header>
+    <main>
+      <div id="body">
+        <section id="banner">
+          <canvas aria-hidden="true"></canvas>
+          <div>
+            <h1></h1>
+            <p></p>
+          </div>
+        </section>
+        <div id="tools"></div>
+        <div id="items"></div>
+        <div id="empty"></div>
+      </div>
+    </main>
+    <div id="player" hidden></div>
+    <dialog id="detail"></dialog>
+    <div id="notice" role="status"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
