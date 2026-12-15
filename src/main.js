@@ -1,3 +1,4 @@
+import files from './cartridges.js'
 import { listing, dataFor } from './listing.js'
 import '@fontsource-variable/inter/index.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
@@ -132,7 +133,7 @@ try {
   favorites = new Set(JSON.parse(localStorage.lemStars || '[]'))
 } catch {}
 let trail = []
-const get = (id) => rom.all.find((a) => a.id === id)
+const get = (id) => rom?.all.find((a) => a.id === id)
 const label = (c) => labels[c] || c
 const color = (c) => '#' + c.map((n) => hex(n, 2)).join('')
 const audio = (a) => a && a.bank !== undefined && !a.silent
@@ -1398,6 +1399,7 @@ search.oninput = () => {
   render()
 }
 document.onkeydown = (e) => {
+  if (!rom) return
   if (dialog.open) {
     if (e.target.matches('input,select') || $('#bytes')) return
     if (trail.length) return
@@ -1434,7 +1436,7 @@ $('#brand').onclick = () => change('Levels')
 $('#system').onclick = $('#romInfo').onclick = () => rom && about()
 if (!/Mac/.test(navigator.platform)) $('kbd').textContent = 'Ctrl K'
 new ResizeObserver(() => {
-  if (rom) panorama($('#banner canvas'), rom.data)
+  panorama($('#banner canvas'), rom?.data)
 }).observe($('#banner'))
 let hover
 items.onmouseover = (e) => {
@@ -1477,6 +1479,7 @@ async function load(file, name) {
     stop()
     close()
     rom = fresh
+    document.body.classList.remove('welcome')
     filename = name
     $('#romInfo').innerHTML = '<i></i><span>' + esc(name) + '</span>' + icon(ChevronDown, 14)
     canvasOf(rom.data.Graphics[0].draw(), $('#logo'))
@@ -1489,9 +1492,16 @@ async function load(file, name) {
   }
 }
 function noROM() {
-  $('h1').textContent = 'Open Lemmings'
-  $('#banner p').textContent = 'Choose your Sega Genesis cartridge to start exploring.'
-  $('#empty').innerHTML = '<button data-action="open" class="button">Open ROM</button>'
+  document.body.classList.add('welcome')
+  $('h1').textContent = 'Lemmings'
+  panorama($('#banner canvas'))
+  $('#banner p').textContent = 'Asset Explorer  ·  Sega Genesis'
+  $('#empty').innerHTML = `<h2>Explore your cartridge</h2>
+  <p>Browse levels, inspect sprites and listen to music from the North American Genesis release.</p>
+  <button data-action="open" class="button">${icon(FolderOpen, 19)} Open ROM</button>
+  <p>or drop a ROM anywhere on this page</p>
+  <small>GM T-15063 -00 · 1 MiB · CRC32 F015C2AD</small>
+  <footer>Your file stays in this browser. <a href="https://github.com/VorticonCmdr/re-genesis-lemmings">Source &amp; licenses</a></footer>`
 }
 $('#file').onchange = (e) => {
   const f = e.target.files[0]
@@ -1504,11 +1514,6 @@ document.ondrop = (e) => {
   const f = e.dataTransfer.files[0]
   if (f) load(f, f.name)
 }
-const files = import.meta.glob('../game/*.{md,bin,gen,smd,smc,MD,BIN,SMD,SMC}', {
-  query: '?url',
-  import: 'default',
-  eager: true,
-})
 const first = Object.keys(files).find((key) => key.includes('Lemmings (NA)')) || Object.keys(files)[0]
 if (first)
   fetch(files[first])

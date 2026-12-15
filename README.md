@@ -1,17 +1,31 @@
 # Lemmings Asset Explorer
 
-An npm and Vite browser viewer for the supplied North American Genesis cartridge. It reads the original ROM into memory and decodes each collection in the browser. The WebAssembly binary contains emulator code only. There are no extracted images, maps or recordings.
+**[Open the viewer on GitHub Pages](https://vorticoncmdr.github.io/re-genesis-lemmings/)**
+
+Choose **Open ROM** or drop your own North American Sega Genesis cartridge image onto the page. The file stays in your browser. The repository and hosted viewer contain no cartridge image.
+
+The viewer uses npm and Vite. It reads the original ROM into memory and decodes each collection in the browser. The WebAssembly binary contains emulator code only. There are no extracted images, maps or recordings.
 
 ## Run locally
 
-Use Node.js 22.12 or newer. Keep the original cartridge in `game/Lemmings (NA).md`.
+Use Node.js 22.12 or newer. For automatic loading and cartridge tests, keep your own image in `game/Lemmings (NA).md`. Without it the app opens the file picker screen.
 
 ```sh
 npm ci
 npm run dev -- --port 5193
 ```
 
-Open the Network URL printed by Vite. Anyone with access to that server can retrieve the original cartridge. Use a trusted LAN and avoid public hosting. `npm run build` includes the ROM as a single unchanged file in `dist/assets`. To start with an empty file picker, build with an empty game directory. Open ROM and drag-and-drop read files locally.
+Open the Network URL printed by Vite. Anyone with access to that server can retrieve the original cartridge. Use a trusted LAN. When a ROM is present, `npm run build` includes it in `dist/assets`. Keep that local build private.
+
+## GitHub Pages
+
+Run `npm run build:pages` to build the public viewer. This build bypasses local cartridge discovery, checks the output and includes license notices. The [deployment workflow](.github/workflows/pages.yml) publishes only `dist/pages/` on pushes to `main`.
+
+## License
+
+The original viewer code and documentation use the [MIT License](LICENSE). Third-party software retains its own licenses, including the Z80 and Nuked OPN2 code in the audio player, Inter and IBM Plex Mono fonts and Lucide icons. See the [deployed notices](https://vorticoncmdr.github.io/re-genesis-lemmings/licenses.txt) and audio source links below. The MIT license excludes the game and its assets.
+
+## Supported cartridge
 
 The current decoder targets GM T-15063 -00, CRC32 F015C2AD, SHA-1 83aebf600069cf053282e813d3ab4910f586706e. Raw, 16-bit byte-swapped and SMD-interleaved images are supported with or without a 512-byte header. An .smc extension is accepted if the contents decode to this Genesis cartridge. SNES cartridges and other revisions have different layouts.
 
@@ -26,7 +40,7 @@ The current decoder targets GM T-15063 -00, CRC32 F015C2AD, SHA-1 83aebf600069cf
 
 ## Findings and ROM audit
 
-Go to [Findings](http://localhost:5193/#findings) for 134 entries with research notes. On other devices use the server's Network URL with the same fragment. Open **ROM audit** to view the byte ranges, inspect their contents or download an inventory as JSON. The browser builds the inventory from the selected cartridge. Offsets in the UI are hexadecimal with inclusive last addresses. The JSON uses decimal offsets with exclusive ends.
+Go to [Findings](https://vorticoncmdr.github.io/re-genesis-lemmings/#findings) for 134 entries with research notes. Open **ROM audit** to view the byte ranges, inspect their contents or download an inventory as JSON. The browser builds the inventory from the selected cartridge. Offsets in the UI are hexadecimal with inclusive last addresses. The JSON uses decimal offsets with exclusive ends.
 
 | Finding | Evidence |
 | --- | --- |
@@ -39,7 +53,7 @@ Go to [Findings](http://localhost:5193/#findings) for 134 entries with research 
 
 ### Audio search
 
-[Instruments](http://localhost:5193/#instruments) exposes 209 FM records. Choose **Distinct FM** to audition the 47 byte-distinct patches. Each record contains 28 operator values, a feedback and algorithm byte, and a final signed byte interpreted as transposition. The decoder checks register bit masks and track boundaries. The nine candidates without direct references have no $E0 plus address match across any identical copy. This search cannot exclude indirect playback.
+[Instruments](https://vorticoncmdr.github.io/re-genesis-lemmings/#instruments) exposes 209 FM records. Choose **Distinct FM** to audition the 47 byte-distinct patches. Each record contains 28 operator values, a feedback and algorithm byte, and a final signed byte interpreted as transposition. The decoder checks register bit masks and track boundaries. The nine candidates without direct references have no $E0 plus address match across any identical copy. This search cannot exclude indirect playback.
 
 Both sequencer banks have the same 41-entry secondary table. It contains 38 audible cues and three immediate stops. A separate scan counts 370 complete channel headers, skipping internal suffixes. Nine sit outside the primary and secondary tables. Three are mirrored between banks, giving six distinct unlisted commands. The programs at $0E04AD, $0E04B3 and $0E063C produce audio. The other three point to an immediate end command.
 
@@ -54,7 +68,7 @@ The original 61,112-byte program region splits into 57,610 bytes of 68000 instru
 - **Outside the vector graph** lists the remaining 534 instructions in 24 ranges. Forced entry and controlled inputs exercise those ranges. The probes model hardware responses, simulate the callees of four external sound-test calls and directly enter a branch after a scroll clamp. The sound test uses known audio tables. The isolated request at $008B44 selects existing effect 5.
 - **Expansion port** uses a fifth menu pointer beyond the normal choices 0–3. The receiver at $0013B8 accepts a $4D marker, a length and a level. The test sends an existing 804-byte stage as external input, then verifies that $005232 selects its descriptor at RAM $FF9200 and $00C692 selects its layout at $FF9230. This path supplies no additional on-cartridge map.
 
-Open [ROM browser](http://localhost:5193/#rom) and choose **Disassembly** for the reset entry. Select a target address to follow a reference. **ROM audit** offers a text listing with raw bytes and decoded operands for all 89,439 bytes in the two regions. The inventory includes ranges, asset IDs, program issues, channel event addresses, motion records and curve steps. The test suite verifies that each requested byte occurs exactly once in the listing.
+Open [ROM browser](https://vorticoncmdr.github.io/re-genesis-lemmings/#rom) and choose **Disassembly** for the reset entry. Select a target address to follow a reference. **ROM audit** offers a text listing with raw bytes and decoded operands for all 89,439 bytes in the two regions. The inventory includes ranges, asset IDs, program issues, channel event addresses, motion records and curve steps. The test suite verifies that each requested byte occurs exactly once in the listing.
 
 | Location | Recovered content |
 | --- | --- |
@@ -67,7 +81,7 @@ Open [ROM browser](http://localhost:5193/#rom) and choose **Disassembly** for th
 
 ### Sound programs
 
-The [sequencer decoder](src/sequence.js) follows all 370 channel headers and tracks channel mode, explicit or fixed note durations, two independent repeat counters and the single saved return address. The 28,327 bytes comprise 26,252 bytes of commands and notes at 15,572 offsets, six extra end markers, and 2,069 bytes of envelope records. The 180 volume and 36 pitch records give 38 patterns after normalizing loop pointers. The separate default mute in the Z80 program brings the viewer to 217 records and 39 distinct patterns. [Envelopes](http://localhost:5193/#envelopes) displays the steps with a common reference tone for audition. Volume steps show attenuation and pitch steps show signed offsets. A relative volume change depends on the initial attenuation. Nine records start muted.
+The [sequencer decoder](src/sequence.js) follows all 370 channel headers and tracks channel mode, explicit or fixed note durations, two independent repeat counters and the single saved return address. The 28,327 bytes comprise 26,252 bytes of commands and notes at 15,572 offsets, six extra end markers, and 2,069 bytes of envelope records. The 180 volume and 36 pitch records give 38 patterns after normalizing loop pointers. The separate default mute in the Z80 program brings the viewer to 217 records and 39 distinct patterns. [Envelopes](https://vorticoncmdr.github.io/re-genesis-lemmings/#envelopes) displays the steps with a common reference tone for audition. Volume steps show attenuation and pitch steps show signed offsets. A relative volume change depends on the initial attenuation. Nine records start muted.
 
 The sound driver contains two indirect jumps at Z80 $0473 and $0834. The native dispatch test runs all 80 FM and PSG command slots from $D8 through $FF. The decoder resolves 562 paths at 165 return commands. During primary playback, the native test recorded every predicted source and destination pair and no extra pairs. Seven commands have both a saved destination and a fallthrough path, depending on whether a call is pending. **ROM audit** links to all seven. Select a return in the disassembly to follow its possible destinations.
 
@@ -86,7 +100,7 @@ The $51 cue operands at $0EB003 and $0EB26F index past the 41-entry directory. T
 
 ### Release endings
 
-In [Envelopes](http://localhost:5193/#envelopes), select **Release endings** and open the inspector. The timeline models an uninterrupted release. The audition plays just the opening on a reference note.
+In [Envelopes](https://vorticoncmdr.github.io/re-genesis-lemmings/#envelopes), select **Release endings** and open the inspector. The timeline models an uninterrupted release. The audition plays just the opening on a reference note.
 
 FM channels 3 and 4 assign release addresses with $FD at $0EBB21, $0EBC87, $0EC28C and $0EC476. Neither pair ever issues $FC to set a release time. The driver initializes the threshold to zero. At countdown zero it fetches the next command before the release comparison at Z80 $0474. The native test checks all 256 length bytes for each assignment and verifies that a nonzero threshold triggers the release. The stock sweep observed both pairs of assignments and no reads of either envelope.
 

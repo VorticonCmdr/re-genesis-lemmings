@@ -1627,3 +1627,80 @@ nav button {
 .listing .goto {
   max-width: none;
 }
+
+/* With no local cartridge, the existing hand-drawn panorama needs no game data. */
+.welcome :is(#sidebar, header, #tools, #items) {
+  display: none;
+}
+.welcome main {
+  inset: 0;
+  display: grid;
+  padding: 20px;
+  background: radial-gradient(ellipse at 50% 25%, #222644, var(--bg) 70%);
+}
+.welcome #body {
+  width: min(100%, 660px);
+  margin: auto;
+  border-radius: 18px;
+  border: 1px solid #363b50;
+  background: #171a24;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 24px 70px #08091766;
+}
+.welcome #banner {
+  border-radius: 0;
+  height: clamp(138px, 26vw, 188px);
+  padding: 0 6%;
+}
+.welcome #banner h1 {
+  font-size: clamp(32px, 6vw, 52px);
+}
+.welcome #banner p {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #e4e6f4;
+}
+.welcome #empty {
+  padding: 36px 22px 24px;
+  line-height: 1.6;
+  color: #bbc2d5;
+}
+.welcome #empty h2 {
+  color: #f5f6fc;
+  font-size: 23px;
+  letter-spacing: -0.035em;
+}
+.welcome #empty p {
+  max-width: 410px;
+  margin: 8px auto 0;
+}
+.welcome #empty button {
+  margin-top: 24px;
+  height: 46px;
+  padding: 0 26px;
+  background: var(--mint);
+  border: 0;
+  color: #10251d;
+  font-weight: 680;
+  font-size: 15px;
+}
+.welcome #empty button:hover {
+  background: #affecc;
+}
+.welcome #empty small {
+  margin-top: 22px;
+  font: 12px/1.6 var(--mono);
+}
+.welcome footer {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 26px;
+  font-size: 13px;
+}
+.welcome footer a {
+  color: var(--mint);
+  margin-left: 6px;
+  white-space: nowrap;
+}

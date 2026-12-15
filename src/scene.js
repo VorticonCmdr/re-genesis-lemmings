@@ -34,7 +34,7 @@ export function panorama(el, assets) {
       rect('#fcf9ff', x, y - 1, 1, 3)
     }
   }
-  const moon = w - Math.min(w > 248 ? 239 : 100, Math.round(w * 0.55))
+  const moon = assets ? w - Math.min(w > 248 ? 239 : 100, Math.round(w * 0.55)) : Math.round(w * 0.78)
   for (let i = -11; i < 12; i++) {
     const r = Math.round(Math.sqrt(121 - i * i))
     rect('#ffe5bd', moon - r, 24 + i, r * 2)
@@ -98,6 +98,7 @@ export function panorama(el, assets) {
     }
   }
   const sprite = (s, f, x, y, scale) => {
+    if (!assets) return
     const a = canvasOf(assets.Sprites[s].draw(f))
     c.drawImage(a, x, y, a.width * scale, a.height * scale)
   }
