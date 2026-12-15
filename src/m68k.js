@@ -1,4 +1,4 @@
-import { paths, resolveInterrupts, outsideNotes } from './paths.js'
+import { paths, resolveInterrupts, outsideNotes, checkEntries } from './paths.js'
 // The subset of MC68000 encodings in T-15063. Read directly from ROM.
 // All addresses below are physical offsets. A PC-relative effective address
 // uses the extension word's address, not the next instruction's address.
@@ -333,6 +333,7 @@ export function program(bytes, mixed) {
     if (!r.label) throw Error('Unreviewed program range')
   }
   return {
+    entryCheck: checkEntries(view, lines, indirect, reached, detached),
     lines,
     indirect,
     dispatch,

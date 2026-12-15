@@ -99,9 +99,28 @@ When forced to continue, the FM reader at Z80 $05CA consumes $28 $85 $FF as atte
 
 The four-byte **Default mute** at ROM $012ECE is $7F $FF $32 $03. FM and PSG initialization use this silent loop. The [browser model](src/release.js) and [original driver probe](test/releases.c) agree on the per-tick state digests. FNV-1a over the next pointer in little-endian order, attenuation and counter gives FC584F7D over 28,426 ticks and 21E78DC3 over 16,294 ticks. The forced reads cross into existing data. The authors’ intended endings remain unknown.
 
+### Cold boot and gameplay
+
+The ROM audit separates a data read from execution. On a cold boot, the game reads **both zero bytes and all 1,812 bytes of the 534 disconnected instructions** as checksum data. The startup call at $00044E tests a flag at RAM $FFFE0A. With the flag clear, $001DC6 obtains the inclusive ROM end from $0001A4. The loop at $001DE0 sums 524,032 big-endian words from $000200 through $0FFFFF. At $001D9C it compares the low 16 bits with $1DE4 in the header at $00018E. The loop ran once across nine visits to the reset entry in the demo trace. The flag remained set after the first check.
+
+In isolated CPU runs, changing either zero individually to $01 in emulator memory raised the result to $1DE5 and set RAM $FFF9D0 to $FF. The unmodified run cleared the result flag. These tests establish that both bytes affect the check. They make no assumption about a downstream effect on play.
+
+| Bank | Last record | Last byte used | Following bytes |
+| --- | --- | --- | --- |
+| 0 | Effect 127 | $0E4663 | FF fill from $0E4664 |
+| 1 | Effect 127 | $0ED8D0 | Zero at $0ED8D1, FF fill from $0ED8D2 |
+| 2 | Sample 14 | $0F7C79 | FF fill from $0F7C7A |
+| 3 | Sample 23 | $0FEBDC | Zero at $0FEBDD, FF fill from $0FEBDE |
+
+Bank 1 ends with $F2 $A5 $D0 at $0ED8CE. Both channel interpreters implement $F2 as an unconditional jump. This channel resumes at $0ED0A5. The final PCM record in bank 3 gives its start at $0FCE0D and length at $0FCE0A. The little-endian count $1DD0 covers exactly 7,632 bytes. The Z80 loop reads a sample at $00EA and decrements the count at $00F1, exiting at zero. The [boundary test](test/boundaries.c) saw both jump operands and the destination, and verified every byte of all 23 PCM payloads was read exactly once without reading beyond them. Both zeros fall outside those records. The four bank ends support alignment to even addresses. The original build process is unknown.
+
+**Conditional proof of non-execution.** The second traversal in [paths.js](src/paths.js) reads control transfer opcodes directly. It begins with all 63 vector entries after the initial stack pointer, follows both outcomes of every conditional branch, includes all known dispatch entries, and assumes every call can return to its continuation. It also includes all four manually pushed return addresses. This overestimate still gives exactly the same 15,671 instruction addresses as the stack analysis. Of the 24 excluded ranges, 13 follow an RTS, eight follow an unconditional jump or branch, and three follow embedded data. No modeled edge from the reachable set leads into any of them, including their interiors. This rules out normal entry given the decoded boundaries, valid table indices, identified interrupt assignments and intact return addresses. The two traversals share those assumptions. There is no proof that every possible input and timing preserves them.
+
+**From reset.** Five [Genesis Plus GX probes](test/gameplay.py) used the original ROM with no forced program counters or RAM edits. They recorded 11,626 distinct 68000 instruction addresses across 120,200 frames. The no-input run visited all eight demo pointer pairs. Four joypad runs reached solo gameplay, split-screen gameplay, the password screen and the fourth menu option. The split-screen run reached $003494 and $004100. No run executed any of the 534 instructions. Apart from the startup sum, no watched byte appeared in 68000 data reads, Z80 bank reads or cartridge-to-video DMA. The counters track emulator operations. They do not measure speculative bus prefetch or cover every level, button sequence or hardware state.
+
 ### Scope
 
-The audit partitions all 1,048,576 bytes. Indexed spans include complete data structures, tables and demo slots. The 43 compressed tile streams stop at their physical boundaries, including 156 font tiles, 130 ribbon tiles and 150 balloon tiles. Fill ranges are checked byte by byte for $FF. The two isolated zeros at $0ED8D1 and $0FEBDD are consistent with alignment, but their purpose remains uncertain.
+The audit partitions all 1,048,576 bytes. Indexed spans include complete data structures, tables and demo slots. The 43 compressed tile streams stop at their physical boundaries, including 156 font tiles, 130 ribbon tiles and 150 balloon tiles. Fill ranges are checked byte by byte for $FF. The two single-byte bank tails are listed separately from the verified fill.
 
 The listing provides structural coverage of the requested regions. Some routine and table names are inferred. Static control flow and finite playback traces cannot establish every runtime behavior, developer intent or whether a record could ever appear during play.
 
@@ -135,6 +154,8 @@ cc -O3 -fno-builtin test/trace.c audio/ym3438.c -o /tmp/lemmings-trace
 /tmp/lemmings-trace "game/Lemmings (NA).md"
 cc -O3 -fno-builtin test/releases.c audio/ym3438.c -o /tmp/lemmings-releases
 /tmp/lemmings-releases "game/Lemmings (NA).md"
+cc -O3 -fno-builtin test/boundaries.c audio/ym3438.c -o /tmp/lemmings-boundaries
+/tmp/lemmings-boundaries "game/Lemmings (NA).md"
 cc -O3 -fno-builtin test/sweep.c audio/ym3438.c -o /tmp/lemmings-sweep
 /tmp/lemmings-sweep "game/Lemmings (NA).md" 2>/tmp/lemmings-edges | node audio/verify-sweep.mjs "game/Lemmings (NA).md" /tmp/lemmings-edges
 ```
@@ -145,6 +166,14 @@ The independent [68000 probes](test/paths.py) use Python and machine68k 0.5.3. T
 python3 -m venv /tmp/lemmings-cpu
 /tmp/lemmings-cpu/bin/python -m pip install machine68k==0.5.3
 /tmp/lemmings-cpu/bin/python test/paths.py
+```
+
+For the optional from-reset test, use a clean checkout of [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc67645e3769af). The harness builds a temporary instrumented copy with Python, Make, a C compiler and zlib. Tested on macOS with Apple silicon. The emulator and its build products stay outside the viewer.
+
+```sh
+git clone https://github.com/libretro/Genesis-Plus-GX.git /tmp/lemmings-gx
+git -C /tmp/lemmings-gx checkout --detach 51348f65738b0c75f4b8b4488fbc67645e3769af
+python3 test/gameplay.py /tmp/lemmings-gx
 ```
 
 The audio worker runs [the cartridge sound bus](audio/player.c) with the original Z80 program, a local PSG implementation and two vendored emulator components. The checked-in `src/player.wasm` can be rebuilt with Zig 0.14.1 using `sh audio/build.sh`.

@@ -1,6 +1,48 @@
 import { program } from './m68k.js'
 import { pageRanges } from './pages.js'
 
+// Read each final record through its own format. Do not decide the length
+// from the first zero or FF, both of which also occur inside sound data.
+function audioBoundaries(b, data, sound) {
+  return [0, 1, 2, 3].map((bank) => {
+    const a = data.Sounds.filter((a) => a.bank === bank).at(-1)
+    const base = 0xe0000 + bank * 32768
+    const event = bank < 2 ? sound.events.get(a.channels.at(-1).events[1]) : null
+    if (bank < 2 && (event?.name !== 'Jump' || !event.headers.includes(a.offset)))
+      throw Error('Unexpected final sequence')
+    const end = event ? event.end : a.sample + a.size
+    const padding = end % 2
+    const fill = end + padding
+    if ((padding && b[end] !== 0) || !b.subarray(fill, base + 32768).every((x) => x === 255))
+      throw Error('Unexpected sound bank boundary')
+    return {
+      bank,
+      name: a.name,
+      asset: a.id,
+      end,
+      padding,
+      fill,
+      jump: event?.start,
+      target: event?.target,
+      sample: a.sample,
+      size: a.size,
+      count: a.sample ? a.offset + 12 : undefined,
+    }
+  })
+}
+
+// Aggregate observations for the CRC-checked cartridge only. Reproduce
+// with test/gameplay.py, test/paths.py and test/boundaries.c.
+const playbackCheck = {
+  emulator: 'Genesis Plus GX',
+  revision: '51348f65738b0c75f4b8b4488fbc67645e3769af',
+  frames: 120200,
+  distinctPCs: 11626,
+  detachedExecutions: 0,
+  extraWatchedReads: 0,
+  routes: ['All eight demos', 'Solo', 'Split-screen', 'Password', 'Menu option'],
+}
+
 // Mark regions from the same decoded records used by the viewer. References
 // overlap (shared maps, art, voices), so count each physical byte only once.
 function coverage(b, data, streams, headers, sound) {
@@ -80,7 +122,8 @@ function coverage(b, data, streams, headers, sound) {
     }
   for (const a of data.Objects) span(a.offset, a.offset + a.frames * a.stride, 'Object frames')
   span(0x9fd12, 0xa0092, 'Duplicate flag frames')
-  for (const [i, end] of [0xe4664, 0xed8d1].entries()) {
+  const bankEnds = audioBoundaries(b, data, sound)
+  for (const { bank: i, end } of bankEnds.slice(0, 2)) {
     const base = 0xe0000 + i * 32768
     span(base, end, 'Sequencer bank ' + i, 'Mixed audio')
     span(base, base + 0x172, 'Sound pointers')
@@ -93,7 +136,7 @@ function coverage(b, data, streams, headers, sound) {
     if (a.code === 1) span(base, a.offset, 'PCM pointers')
     span(a.offset, a.sample + a.size, 'Sample programs and PCM')
   }
-  for (const p of [0xed8d1, 0xfebdd]) span(p, p + 1, 'Trailing zero', 'Unresolved')
+  for (const t of bankEnds) if (t.padding) span(t.end, t.end + 1, 'Zero after ' + t.name, 'Bank tails')
   const mixed = []
   for (let i = 0; i < 0x12b9c; ) {
     if (marks[i]) {
@@ -134,7 +177,17 @@ function coverage(b, data, streams, headers, sound) {
     totals[type.kind] = (totals[type.kind] || 0) + size
     start = end
   }
-  return { ranges, totals, code, sound }
+  const bootCheck = {
+    start: 0x200,
+    end: b.length,
+    words: (b.length - 512) / 2,
+    expected: word(0x18e),
+    compare: 0x1d9c,
+    read: 0x1de0,
+    flag: 0xfffe0a,
+    result: 0xfff9d0,
+  }
+  return { ranges, totals, code, sound, bankEnds, bootCheck, playbackCheck }
 }
 
 export function review(b, data, streams, headers, sound) {
@@ -438,8 +491,12 @@ export function inventory(rom) {
     streams,
     assets,
     detached: rom.audit.code.detached,
+    bankEnds: rom.audit.bankEnds,
+    bootCheck: rom.audit.bootCheck,
+    playbackCheck: rom.audit.playbackCheck,
     execution: {
       reachable: rom.audit.code.reached.size,
+      entryCheck: rom.audit.code.entryCheck,
       dispatch: rom.audit.code.dispatch,
       interruptWrites: rom.audit.code.writers,
       continuations: [...rom.audit.code.slots].map(([push, x]) => ({ push, ...x })),

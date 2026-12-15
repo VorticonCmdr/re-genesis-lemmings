@@ -109,3 +109,56 @@ export const outsideNotes = new Map([
   [0x10962, 'Isolated return after the intro pose dispatch.'],
   [0x124b0, 'Four single-byte writes to the Z80 request buffers. The caller supplies the sound code.'],
 ])
+
+// A second, deliberately less restrictive proof. Start at every vector,
+// including traps, and allow every call to return immediately. Compute
+// successors from the instruction words without consulting flow flags,
+// the return summaries or the first traversal's reachability decisions.
+// Shared assumptions: instruction boundaries, valid dispatch slots,
+// handler assignments, and intact call and exception frames.
+export function checkEntries(view, lines, indirect, reached, detached) {
+  const todo = Array.from({ length: 63 }, (_, i) => view.getUint32(4 * i + 4))
+  const seen = new Set()
+  const relative = (p) => p + 2 + view.getInt16(p + 2)
+  while (todo.length) {
+    const p = todo.pop()
+    if (seen.has(p)) continue
+    const i = lines.get(p)
+    if (!i) throw Error('Entry outside decoded code at ' + p.toString(16))
+    seen.add(p)
+    const op = view.getUint16(p)
+    if (op === 0x4e75 || op === 0x4e73) continue // RTS / RTE
+    if ((op & 0xf000) === 0x6000) {
+      // BRA, BSR, Bcc. Always consider the continuation of BSR.
+      todo.push(op & 255 ? p + 2 + view.getInt8(p + 1) : relative(p))
+      if ((op & 0xff00) === 0x6000) continue
+    } else if ((op & 0xf0f8) === 0x50c8 || op === 0x487a || op === 0x4eba) {
+      todo.push(relative(p)) // DBcc, PEA or JSR relative to PC
+    } else if (op === 0x4eb9 || op === 0x4ef9) {
+      todo.push(view.getUint32(p + 2))
+      if (op === 0x4ef9) continue
+    } else if (op === 0x4ed0 || op === 0x4efb) {
+      todo.push(...indirect.get(p))
+      continue
+    } else if ((op & 0xff80) === 0x4e80 || i.flow) throw Error('Unhandled transfer at ' + p.toString(16))
+    todo.push(i.end)
+  }
+  if (seen.size !== reached.size || [...seen].some((p) => !reached.has(p)))
+    throw Error('Control flow checks disagree')
+  const before = new Map([...lines.values()].map((i) => [i.end, i]))
+  for (const r of detached) {
+    const prev = before.get(r.start)
+    if (prev && !['jump', 'return'].includes(prev.flow)) throw Error('Unexpected fallthrough')
+    r.predecessor = prev?.start
+    r.barrier = prev ? prev.name : 'Data'
+    r.instructions = 0
+    for (let p = r.start; p < r.end; p = lines.get(p).end) r.instructions++
+  }
+  return {
+    vectors: 63,
+    reachable: seen.size,
+    detachedBytes: detached.reduce((n, r) => n + r.end - r.start, 0),
+    assumptions:
+      'Decoded instruction boundaries, in-range table selections, known interrupt assignments and intact return addresses.',
+  }
+}

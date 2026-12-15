@@ -97,7 +97,8 @@ test('byte audit partitions the cartridge and verifies FF runs', () => {
     end = r.end
   }
   assert.equal(end, bytes.length)
-  assert.equal(audit.totals.Unresolved, 2)
+  assert.equal(audit.totals['Bank tails'], 2)
+  assert.equal(audit.totals.Unresolved ?? 0, 0)
   assert.equal(audit.findings.length, 134)
   const report = JSON.parse(JSON.stringify(inventory({ audit, all, b: bytes })))
   assert.equal(report.assets.length, all.length)
@@ -299,4 +300,60 @@ test('Z80 command tables and saved sequence returns', () => {
       assert.ok(t === e.end || events.get(t - 3)?.name === 'Call')
     }
   }
+})
+test('sound bank ends and cold boot checksum', () => {
+  const { bankEnds: ends, bootCheck: boot } = audit
+  assert.deepEqual(
+    ends.map((t) => t.end),
+    [0xe4664, 0xed8d1, 0xf7c7a, 0xfebdd],
+  )
+  assert.deepEqual(
+    ends.map((t) => t.padding),
+    [0, 1, 0, 1],
+  )
+  for (const t of ends) {
+    assert.equal(t.fill % 2, 0)
+    assert.equal(bytes[t.fill], 255)
+    if (t.jump) {
+      assert.equal(bytes[t.jump], 0xf2)
+      assert.equal(t.end, t.jump + 3)
+      assert.equal(audit.sound.events.get(t.jump).target, t.target)
+    } else assert.equal(t.sample + t.size, t.end)
+  }
+  assert.equal(ends[1].target, 0xed0a5)
+  assert.equal(ends[3].size, 7632)
+  assert.equal(boot.words, 524032)
+  assert.equal(audit.code.lines.get(boot.read).args, '(A0)+, D0')
+  assert.equal(audit.code.lines.get(boot.compare).target, 0x18e)
+  const words = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  assert.equal(words.getUint32(0x1a4) + 1, boot.end)
+  let sum = 0
+  for (let p = boot.start; p < boot.end; p += 2) sum = (sum + words.getUint16(p)) & 65535
+  assert.equal(sum, boot.expected)
+  for (const { end } of ends.filter((t) => t.padding)) {
+    assert.equal(bytes[end], 0)
+    assert.equal((sum + 1) & 65535, 0x1de5)
+    assert.ok(!audit.sound.events.has(end))
+    assert.ok(
+      ![...audit.sound.events.values()].some((e) => e.target === end || e.returns?.includes(end)),
+    )
+  }
+})
+test('outside ranges have no entry even with all call continuations', () => {
+  const { code } = audit
+  assert.equal(code.entryCheck.reachable, 15671)
+  assert.equal(code.entryCheck.detachedBytes, 1812)
+  assert.equal(
+    code.detached.reduce((n, r) => n + r.instructions, 0),
+    534,
+  )
+  assert.equal(code.detached.filter((r) => r.barrier === 'RTS').length, 13)
+  assert.equal(code.detached.filter((r) => r.barrier === 'Data').length, 3)
+  for (const r of code.detached) {
+    if (r.predecessor !== undefined) assert.equal(code.lines.get(r.predecessor).end, r.start)
+    for (let p = r.start; p < r.end; p = code.lines.get(p).end) assert.ok(!code.reached.has(p))
+  }
+  const report = inventory({ audit, all, b: bytes })
+  assert.equal(report.playbackCheck.frames, 120200)
+  assert.equal(report.execution.entryCheck.detachedBytes, 1812)
 })

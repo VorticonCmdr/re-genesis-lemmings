@@ -5,6 +5,7 @@ const { data, audit } = archive(fs.readFileSync(process.argv[2]))
 const hits = fs.readFileSync(0)
 assert.equal(hits.length, 65536)
 const read = (p) => hits[p - 0xe0000] === 1
+assert.ok(read(0xed8ce) && read(0xed8cf) && read(0xed8d0) && !read(0xed8d1))
 const ev = [...audit.sound.events.values()]
 assert.equal(ev.filter((e) => read(e.start)).length, 15154)
 for (const e of ev.filter((e) => e.dormant)) for (let i = e.start; i < e.end; i++) assert.ok(!read(i))

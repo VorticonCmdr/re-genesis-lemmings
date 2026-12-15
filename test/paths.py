@@ -184,7 +184,36 @@ def transfer():
     assert jump(0xc692,3)==0xc6a2 and cpu.r_reg(R.A3)==0xff9230
     print("Expansion input verified",len(level),"bytes, stage and layout selected from RAM")
 
+def checksum():
+    # Invoke the original check through its caller, including the comparison
+    # and result flag. Only the emulator's private memory changes.
+    for p in (None, 0xed8d1, 0xfebdd):
+        if p is not None:
+            assert mem.r8(p) == 0
+            mem.w8(p, 1)
+        mem.w8(0xfffe0a, 0)
+        cpu.w_sp(0xfff000)
+        cpu.w_pc(0x44e)
+        for _ in range(1100000):
+            if cpu.r_pc() == 0x1d9c:
+                break
+            step()
+        else:
+            raise AssertionError("Checksum did not return")
+        total = cpu.r_reg(R.D0) & 0xffff
+        assert total == (0x1de4 if p is None else 0x1de5)
+        for _ in range(180):
+            if step() == 0x452:
+                break
+        assert cpu.r_pc() == 0x452
+        assert mem.r8(0xfff9d0) == (0 if p is None else 255)
+        if p is not None:
+            mem.w8(p, 0)
+    print("Original checksum 1DE4, both individual byte changes give 1DE5 and set the failure flag")
+
+
 try:
+    checksum()
     dispatch()
     covered=set()
     for buttons in [0,0xff,0xfe]:

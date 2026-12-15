@@ -939,10 +939,22 @@ function memory(a) {
     const refs = incoming.get(p) || []
     const { detached, slots, writers } = rom.audit.code
     const review = detached.find((t) => p >= t.start && p < t.end)
+    const tail = rom.audit.bankEnds.find((t) => t.padding && t.end === p)
+    const boot = rom.audit.bootCheck
     const continuation = slots.get(start)
     const assignments = writers.filter((w) => w.jump === start)
     const context =
-      (review ? '<p>' + esc(review.label) + '</p>' : '') +
+      (review
+        ? `<p>${esc(review.label)}</p><p>${review.instructions} ${review.instructions === 1 ? 'instruction' : 'instructions'} in this range. ${review.predecessor !== undefined ? 'The preceding ' + review.barrier + ' at ' + jump(review.predecessor) + ' prevents fallthrough.' : 'Embedded data precedes this range.'} Neither control flow check found an entry. The cold boot checksum reads these bytes at ${jump(boot.read)}.</p>`
+        : '') +
+      (tail
+        ? `<p>${tail.jump ? 'Effect 127 ends with a jump at ' + jump(tail.jump) + ' to ' + jump(tail.target) + '.' : 'The length at ' + jump(tail.count) + ' specifies ' + tail.size.toLocaleString() + ' bytes starting at ' + jump(tail.sample) + '.'} The last sound byte is ${jump(tail.end - 1)}. A single zero precedes the even start of FF fill at ${jump(tail.fill)}.</p>
+      <p>The cold boot checksum at ${jump(boot.read)} includes this zero. No sound read was observed. Alignment is inferred.</p>
+      <button class="link" data-link="${tail.asset}">Inspect ${tail.name} · Bank ${tail.bank} ${icon(ArrowRight, 14)}</button>`
+        : '') +
+      (start === boot.read
+        ? `<p>The loop adds ${boot.words.toLocaleString()} words from $000200 through $0FFFFF. The comparison at ${jump(boot.compare)} checks the sum against ${jump(0x18e)}. Both bank tails and the 24 disconnected code ranges are included as data.</p>`
+        : '') +
       (continuation
         ? `<p>Push return to ${jump(continuation.target)} · reached from ${continuation.from.map((p) => jump(p)).join(' ')}</p>`
         : '') +
@@ -1201,7 +1213,7 @@ function adjacent(n) {
 let auditBack
 function auditReport() {
   selected = null
-  const { ranges, totals, streams, code, sound } = rom.audit
+  const { ranges, totals, streams, code, sound, bootCheck, bankEnds, playbackCheck } = rom.audit
   const sequenceReturns = [...sound.events.values()].filter((e) => e.returns)
   const fallthroughs = sequenceReturns.filter((e) => e.returns.includes(e.end))
   const colors = ['#91aad1', '#9e98cf', '#e39ac4', '#81f1af', '#4b546b', '#ffcf80', '#66c8ed', '#ff9477']
@@ -1212,6 +1224,26 @@ function auditReport() {
     <div class="distribution">${entries.map(([, n], i) => `<span style="background:${colors[i]};flex:${n}"></span>`).join('')}</div>
     <div class="legend">${entries.map(([key, n], i) => `<div><i style="background:${colors[i]}"></i>${key}<b>${n.toLocaleString()} B</b></div>`).join('')}</div>
     <p>Each of the 1,048,576 bytes is counted once. Indexed regions include asset tables, ${streams.length} compressed tile streams and complete demo slots. Fill consists of verified $FF bytes.</p>
+    <h3>Cold boot and gameplay</h3>
+    <p>The startup checksum reads both trailing zeros and all ${code.entryCheck.detachedBytes.toLocaleString()} bytes of disconnected code. Across ${playbackCheck.frames.toLocaleString()} emulated frames we saw no further data reads of those bytes and no execution of the 534 instructions.</p>
+    <details class="placements"><summary>Checksum · $${hex(bootCheck.expected, 4)} · ${bootCheck.words.toLocaleString()} words</summary>
+    <p>Cold boot adds each word from $000200 through $0FFFFF once. Changing either zero to 01 in emulator memory raised the sum to $1DE5 and set the failure flag. A later restart skips the check while RAM $FFFE0A remains set.</p>
+    <div>${[
+      [0x18e, 'Header checksum'],
+      [0x1d88, 'Check startup flag'],
+      [bootCheck.read, 'Read the next word'],
+      [bootCheck.compare, 'Compare with header'],
+    ]
+      .map(
+        ([p, label]) =>
+          `<button data-memory="${p}"><span>${label}</span><code>$${hex(p)}</code></button>`,
+      )
+      .join('')}</div></details>
+    <details class="placements"><summary>Sound bank tails · 2 likely alignment bytes</summary>
+    <p>Only banks 1 and 3 need a zero to bring the next address to an even boundary. All four banks then contain only FF fill. The last jump in bank 1 and the sample length in bank 3 both exclude the zero. Select a bank to inspect the boundary.</p>
+    <div>${bankEnds.map((t) => `<button data-memory="${t.end}"><span>Bank ${t.bank} · ${t.name}</span><code>${t.padding ? '00' : 'FF'} at $${hex(t.end)}</code></button>`).join('')}</div></details>
+    <details class="placements"><summary>Playback evidence · ${playbackCheck.distinctPCs.toLocaleString()} instruction addresses</summary>
+    <p>Genesis Plus GX ran from reset with joypad input only. Tests covered all eight demos, solo and split-screen gameplay, password entry and the menu option. The trace recorded executed 68000 addresses, data reads, Z80 bank reads and video DMA. These are bounded observations.</p></details>
     <h3>Execution paths</h3>
     <p>The 68000 graph follows ${code.reached.size.toLocaleString()} of ${code.lines.size.toLocaleString()} instructions from the cartridge vectors. Four addresses pushed onto the stack resolve the remaining return paths. The return to $003494 connects 121 split-screen instructions.</p>
     <details class="placements"><summary>Indirect jumps · ${code.dispatch.length} sites · ${code.dispatch.flatMap((d) => d.targets).length} entries</summary><div>${code.dispatch
@@ -1223,7 +1255,7 @@ function auditReport() {
       .join('')}</div></details>
     <details class="placements"><summary>Stack continuations · 4 pushed addresses</summary><div>${[...code.slots].map(([p, t]) => `<button data-memory="${p}"><span>$${hex(p)} · ${t.from.length} return sites</span><code>→ $${hex(t.target)}</code></button>`).join('')}</div></details>
     <details class="placements"><summary>Outside the vector graph · ${code.lines.size - code.reached.size} instructions</summary>
-    <p>These 24 ranges were tested with forced inputs. No ordinary entry was established. The sound test uses the existing text and audio tables.</p>
+    <p>Two analyses agree even when every call is allowed to return and both outcomes of every conditional branch are included. No vector or modeled transfer enters these 24 ranges. This assumes correct decoding, valid table indices, known interrupt handlers and intact returns. Select a range for its entry evidence.</p>
     <div>${code.detached.map((t) => `<button data-memory="${t.start}"><span>${t.label}</span><code>$${hex(t.start)} – $${hex(t.end - 1)}</code></button>`).join('')}</div></details>
     <details class="placements"><summary>Expansion port · external level input</summary>
     <p>A fifth menu pointer sits beyond the ordinary selection limit of three. Its receiver accepts a $4D marker, a length and a level. The game reads a 48-byte descriptor at RAM $FF9200 and a layout at $FF9230. Both come from the input device.</p>
@@ -1252,7 +1284,7 @@ function auditReport() {
           `<button data-link="${a.id}"><span>${esc(a.name)}</span><code>$${hex(a.offset)}</code></button>`,
       )
       .join('')}</div></details>
-    <details class="placements"><summary>Anomalies · 2 cue operands and 2 trailing zeros</summary><div>${[...sound.issues, ...ranges.filter((r) => r.kind === 'Unresolved')].map((t) => `<button data-memory="${t.start}"><span>${esc(t.label)}</span><code>$${hex(t.start)}</code></button>`).join('')}</div></details>
+    <details class="placements"><summary>Anomalies · 2 cue operands</summary><div>${[...sound.issues, ...ranges.filter((r) => r.kind === 'Unresolved')].map((t) => `<button data-memory="${t.start}"><span>${esc(t.label)}</span><code>$${hex(t.start)}</code></button>`).join('')}</div></details>
     <div class="compare"><button class="button" data-action="report">${icon(Download, 16)} Inventory JSON</button>
     <button class="button" data-action="listing">${icon(Download, 16)} Disassembly TXT</button></div>
     <h3>Address ranges</h3>
